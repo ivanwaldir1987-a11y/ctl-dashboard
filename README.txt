@@ -1,0 +1,1 @@
+CTL Dashboard — versión mejorada. Coloca index.html y assets/ in repo root. Chart area enlarged and mapping heuristics improved.

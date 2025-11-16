@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CTL Dashboard — Día como número (corregido)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg-dark:#001425;
+  --navy:#003b5c;
+  --accent:#007e87;
+  --muted:#6b7280;
+  --card-bg:#ffffff;
+  --card-text:#042233;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter, Poppins, system-ui, Arial;background:var(--bg-dark);color:var(--card-text)}
+body{
+  background-image:url('assets/5192479.jpg');
+  background-size:cover;
+  background-position:center;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+.overlay{min-height:100%;background:linear-gradient(180deg, rgba(0,8,36,0.55), rgba(0,8,36,0.55));padding-bottom:40px}
+.header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid rgba(255,255,255,0.04)}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--navy),var(--accent));display:flex;align-items:center;justify-content:center;color:white;font-weight:700}
+.title{color:#eaf8ff;font-weight:600}
+.container{max-width:1200px;margin:18px auto;padding:0 18px}
+.card{background:var(--card-bg);color:var(--card-text);border-radius:12px;padding:14px;box-shadow:0 8px 30px rgba(2,22,34,0.35);margin-bottom:14px}
+.controls{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.select,input[type=file]{padding:10px;border-radius:8px;border:1px solid #e6eef0;background:#fff;color:var(--card-text);min-width:160px}
+.btn{background:var(--navy);color:#fff;border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.btn.ghost{background:transparent;border:1px solid #e6eef0;color:#083244}
+.grid{display:grid;grid-template-columns:1fr 380px;gap:18px;margin-top:16px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chart-wrap{height:380px;border-radius:10px;padding:6px;background:transparent}
+.table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;color:var(--card-text)}
+.table th,.table td{padding:8px;border-bottom:1px solid #eef4f5;text-align:left}
+.table th{font-weight:700;color:var(--muted)}
+.list{max-height:360px;overflow:auto;padding:10px;border-radius:8px;border:1px solid #eef4f5;background:#fff;color:var(--card-text)}
+.example{padding:8px;border-bottom:1px dashed #eef4f5;font-size:13px}
+.small{font-size:13px;color:#274350;display:block;margin-bottom:6px}
+.meta{color:#52787f;font-size:13px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}.charts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="overlay">
+  <header class="header">
+    <div class="brand"><div class="logo">CTL</div><div><div class="title">CTL Dashboard</div><div class="meta">Filtro Día: ahora muestra solo números (1–31)</div></div></div>
+    <div style="display:flex;gap:8px;align-items:center"><button id="btnDownloadPPT" class="btn">Exportar PPT</button><button id="helpBtn" class="btn ghost">Ayuda</button></div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px">
+          <label class="small">1) Seleccione archivo Excel (.xlsx)</label>
+          <input id="file" type="file" accept=".xlsx,.xls" />
+          <div id="ctlErr" style="color:#b00020;margin-top:8px;display:none"></div>
+        </div>
+
+        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+          <div>
+            <label class="small">Periodo (YYYYMM) — fallback: AA</label>
+            <select id="filterPeriodo" class="select"><option value="">Todos</option></select>
+          </div>
+
+          <div>
+            <label class="small">Día (solo número) — fallback: AB</label>
+            <select id="filterDia" class="select"><option value="">Todos</option></select>
+          </div>
+
+          <div>
+            <label class="small">Semana — fallback: AC</label>
+            <select id="filterSemana" class="select"><option value="">Todas</option></select>
+          </div>
+
+          <div>
+            <label class="small">Coordinador</label>
+            <select id="filterCoordinador" class="select"><option value="">Todos</option></select>
+          </div>
+
+          <div>
+            <label class="small">Agente</label>
+            <select id="filterAgente" class="select"><option value="">Todos</option></select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+            <button id="btnProcess" class="btn">Procesar</button>
+            <button id="btnReset" class="btn ghost">Reset</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <h3 style="margin:0">Pareto — CATEGORIA PRINCIPAL</h3>
+            <div class="meta" id="paretoMeta">—</div>
+          </div>
+
+          <div class="charts" style="margin-top:12px">
+            <div class="chart-wrap"><canvas id="chartCat"></canvas></div>
+            <div class="chart-wrap"><canvas id="chartCat2"></canvas></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <table class="table" id="tableCat"><thead><tr><th>Categoria</th><th>Cantidad</th><th>%</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0">Top combinaciones (Categoria | Motivo | Causa)</h3>
+          <table class="table" id="tableCombos"><thead><tr><th>Combo</th><th>Cant</th><th>%</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card"><div class="meta">Indicadores</div><div style="margin-top:8px">Total: <strong id="totalCount">0</strong><br/>Requiere retro (Sí): <strong id="requiresYes">0</strong><br/>Requiere retro (No): <strong id="requiresNo">0</strong><br/>Recibió feedback (Sí): <strong id="receivedYes">0</strong><br/>Porcentaje cerrado: <strong id="percentClosed">0%</strong></div></div>
+
+        <div class="card" style="margin-top:12px"><h4 style="margin:0">Puntos a reforzar</h4><div id="examplesYes" class="list">—</div></div>
+        <div class="card" style="margin-top:12px"><h4 style="margin:0">Incidencias externas</h4><div id="examplesNo" class="list">—</div></div>
+
+        <div class="card" style="margin-top:12px"><h4 style="margin:0">Resumen — REQUIERE RETRO = Sí</h4><div id="summaryYes" class="list">—</div></div>
+        <div class="card" style="margin-top:12px"><h4 style="margin:0">Resumen — REQUIERE RETRO = No</h4><div id="summaryNo" class="list">—</div></div>
+
+        <div class="card" style="margin-top:12px"><h4 style="margin:0">Agentes con retro (detalle)</h4><div id="agentsNeed" class="list">—</div></div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ---------- Utilidades y parseos (correcciones para Día) ---------- */
+const el = id => document.getElementById(id);
+const fileInput = el('file');
+const btnProcess = el('btnProcess');
+const btnReset = el('btnReset');
+const filterPeriodo = el('filterPeriodo');
+const filterDia = el('filterDia');
+const filterSemana = el('filterSemana');
+const filterCoordinador = el('filterCoordinador');
+const filterAgente = el('filterAgente');
+
+let rawRows = [];
+let rawMatrix = [];
+let mapped = null;
+
+function sanitize(v){ return v===null||v===undefined? '': String(v).trim(); }
+function to2(n){ return String(n).padStart(2,'0'); }
+
+/* Devuelve fecha ISO (YYYY-MM-DD) cuando es posible, o cadena original */
+function parseDateLike(v){
+  if(v===null||v===undefined||v==='') return '';
+  if(Object.prototype.toString.call(v) === '[object Date]'){ if(isNaN(v)) return ''; return v.getFullYear()+'-'+to2(v.getMonth()+1)+'-'+to2(v.getDate()); }
+  if(typeof v === 'number' && !isNaN(v)){ // Excel serial date -> convert to JS date
+    const epoch = (v - 25569) * 86400 * 1000;
+    const d = new Date(epoch);
+    if(!isNaN(d)) return d.getFullYear()+'-'+to2(d.getMonth()+1)+'-'+to2(d.getDate());
+  }
+  const s = String(v).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){ const p=s.split('/'); return p[2]+'-'+to2(p[1])+'-'+to2(p[0]); }
+  if(/^\d{8}$/.test(s)) return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);
+  const d = new Date(s);
+  if(!isNaN(d)) return d.getFullYear()+'-'+to2(d.getMonth()+1)+'-'+to2(d.getDate());
+  return s;
+}
+
+/* NUEVA: devuelve exclusivamente el número de día (1..31) cuando sea posible.
+   - si es número (45972) lo interpreta como serial Excel -> convierte a fecha -> devuelve día
+   - si es string '13/11/2025' devuelve '13'
+   - si es '13' devuelve '13'
+   - si no puede deducir devuelve '' (para evitar valores extraños)
+*/
+function dayFromValueStrict(v){
+  if(v===null||v===undefined||v==='') return '';
+  // numeric (could be excel serial or plain number day)
+  if(typeof v === 'number' && !isNaN(v)){
+    // Excel serial detection: large numbers like > 10000 -> likely serial; small numbers 1..31 could be day directly
+    if(v >= 1 && v <= 31 && Number.isInteger(v)) return String(v);
+    // Otherwise treat as Excel serial
+    const epoch = (v - 25569) * 86400 * 1000;
+    const d = new Date(epoch);
+    if(!isNaN(d)) return String(d.getDate());
+    return '';
+  }
+  const s = String(v).trim();
+  // pure day like '12' or '7'
+  if(/^\d{1,2}$/.test(s)){
+    const n = parseInt(s,10);
+    if(n>=1 && n<=31) return String(n);
+    return '';
+  }
+  // date formats: dd/mm/yyyy or yyyy-mm-dd etc.
+  if(/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s)){
+    const parts = s.split('/');
+    const day = parseInt(parts[0],10);
+    if(!isNaN(day) && day>=1 && day<=31) return String(day);
+  }
+  // ISO-like
+  const iso = parseDateLike(s);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(iso)){
+    const dnum = parseInt(iso.slice(8,10),10);
+    if(!isNaN(dnum)) return String(dnum);
+  }
+  // fallback: try find first 1-2 digit group in the string
+  const m = s.match(/(\d{1,2})/);
+  if(m){
+    const n = parseInt(m[1],10);
+    if(!isNaN(n) && n>=1 && n<=31) return String(n);
+  }
+  return '';
+}
+
+/* mapColumns mantiene fallback AA/AB/AC (26/27/28 0-based) */
+function mapColumns(rows, matrix){
+  const headers = (rows && rows.length && Object.keys(rows[0])) ? Object.keys(rows[0]) : [];
+  const map = {};
+  const find = (patterns) => {
+    for(const h of headers){
+      const H = String(h||'').toUpperCase();
+      for(const p of patterns) if(H.indexOf(p)!==-1) return h;
+    }
+    return null;
+  };
+  map.periodo = find(['PERIODO','YYYYMM','PERÍODO']);
+  map.dia = find(['DIA','FECHA','FECHA DE CONTACTO','CTL: FECHA','DATE']);
+  map.semana = find(['SEMANA','WEEK']);
+  map.cat1 = find(['CATEGORIA','CATEGORIA PRINCIPAL','CATEGORY']);
+  map.mot1 = find(['MOTIVO']);
+  map.causa1 = find(['CAUSA','CAUSA RAIZ']);
+  map.requires = find(['REQUIERE','REQUIERE RETRO','REQUIERE RETROALIMENT']);
+  map.comment = find(['COMENT','OBSERV','ANALISTA']);
+  map.received = find(['RECIB','FEEDBACK']);
+  map.coordinador = find(['COORDINADOR','JEFE','SUPERVISOR']);
+  map.agente = find(['AGENTE','ASESOR','OPERADOR','NOMBRE']);
+  map.fallback = { periodoIdx:26, diaIdx:27, semanaIdx:28 };
+  map.headers = headers;
+  map.matrix = matrix || [];
+  return map;
+}
+
+/* populateFilters: DIA usa dayFromValueStrict -> solo números 1..31 */
+function populateFilters(rows, matrix, map){
+  const uniq = arr => Array.from(new Set(arr.filter(Boolean))).sort((a,b)=>{
+    // if both numeric strings, sort numerically
+    if(/^\d+$/.test(a) && /^\d+$/.test(b)) return Number(a)-Number(b);
+    return String(a).localeCompare(String(b));
+  });
+
+  // periodo
+  let periodos = [];
+  if(map.periodo && rows.length) periodos = uniq(rows.map(r=> sanitize(r[map.periodo])));
+  if(periodos.length===0 && matrix.length>0){
+    const col = map.fallback.periodoIdx;
+    const vals = [];
+    for(let r=0;r<matrix.length;r++){
+      const v = matrix[r] && matrix[r][col] !== undefined ? matrix[r][col] : '';
+      if(v !== undefined && String(v).trim()!=='') vals.push(String(v).trim());
+    }
+    periodos = uniq(vals);
+  }
+
+  // DIA: use strict day extraction
+  let dias = [];
+  if(map.dia && rows.length) dias = rows.map(r=> dayFromValueStrict(r[map.dia]));
+  if(matrix.length>0){
+    const col = map.fallback.diaIdx;
+    for(let r=0;r<matrix.length;r++){
+      const v = matrix[r] && matrix[r][col] !== undefined ? matrix[r][col] : '';
+      const d = dayFromValueStrict(v);
+      dias.push(d);
+    }
+  }
+  dias = uniq(dias.filter(Boolean)); // only keep non-empty day numbers, sorted numerically
+
+  // semana
+  let semanas = [];
+  if(map.semana && rows.length) semanas = uniq(rows.map(r=> sanitize(r[map.semana])));
+  if(semanas.length===0 && matrix.length>0){
+    const col = map.fallback.semanaIdx;
+    const vals = [];
+    for(let r=0;r<matrix.length;r++){
+      const v = matrix[r] && matrix[r][col] !== undefined ? matrix[r][col] : '';
+      if(v !== undefined && String(v).trim()!=='') vals.push(String(v).trim());
+    }
+    semanas = uniq(vals);
+  }
+
+  const coords = rows.length ? uniq(rows.map(r=> sanitize(map.coordinador? r[map.coordinador] : (r['COORDINADOR']||'')))) : [];
+  const agents = rows.length ? uniq(rows.map(r=> sanitize(map.agente? r[map.agente] : (r['AGENTE']||r['NOMBRE']||'')))) : [];
+
+  filterPeriodo.innerHTML = '<option value="">Todos</option>'; periodos.forEach(p=> filterPeriodo.appendChild(new Option(p,p)));
+  filterDia.innerHTML = '<option value="">Todos</option>'; dias.forEach(d=> filterDia.appendChild(new Option(d,d)));
+  filterSemana.innerHTML = '<option value="">Todas</option>'; semanas.forEach(s=> filterSemana.appendChild(new Option(s,s)));
+  filterCoordinador.innerHTML = '<option value="">Todos</option>'; coords.forEach(c=> filterCoordinador.appendChild(new Option(c,c)));
+  filterAgente.innerHTML = '<option value="">Todos</option>'; agents.forEach(a=> filterAgente.appendChild(new Option(a,a)));
+
+  // reactivo: recalcula al cambiar cualquier filtro
+  [filterPeriodo, filterDia, filterSemana, filterCoordinador, filterAgente].forEach(elm=> elm.addEventListener('change', ()=> computeAndRender()));
+}
+
+/* análisis y render (mantengo lógica previa) */
+function analyzeAgent(comment){
+  if(!comment) return null;
+  const c = String(comment).toLowerCase();
+  const issues = [];
+  if(/informaci[oó]n incorrecta|mala informaci[oó]n|dato incorrecto|brinda informaci[oó]n/.test(c)) issues.push('proporcionó información incorrecta');
+  if(/no resolv|sin resolver|no se resolvi|no me resolv/.test(c)) issues.push('no resolvió la solicitud');
+  if(/demora|lento|tardaron|tiempo de espera/.test(c)) issues.push('demoró en la gestión');
+  if(/hold|espera prolongada/.test(c)) issues.push('tiempo de espera excesivo');
+  if(issues.length) return issues.join('; ');
+  const s = String(comment).replace(/\d{6,}/g,'').split(/[.\n;]+/).map(x=>x.trim()).filter(Boolean)[0];
+  return s ? s : null;
+}
+function analyzeExternal(comment){
+  if(!comment) return null;
+  const c = String(comment).toLowerCase();
+  const ext = [];
+  if(/sistema|plataforma|error del sistema|fallo/.test(c)) ext.push('incidencia de sistema/plataforma');
+  if(/facturaci[oó]n|factura/.test(c)) ext.push('problema de facturación');
+  if(/sin señal|no tiene señal|cobertura|red/.test(c)) ext.push('problema de red/cobertura');
+  if(ext.length) return ext.join('; ');
+  const s = String(comment).replace(/\d{6,}/g,'').split(/[.\n;]+/).map(x=>x.trim()).filter(Boolean)[0];
+  return s ? s : null;
+}
+function summarizeBullets(list){ if(!list || list.length===0) return ['Sin hallazgos']; const flat=[]; list.forEach(it=>{ if(Array.isArray(it)) it.forEach(x=>flat.push(x)); else flat.push(it);}); return Array.from(new Set(flat)).slice(0,60); }
+
+/* renderPareto igual que antes */
+function renderPareto(canvasId, arr, total, tableId){
+  const canvas = el(canvasId);
+  const tbody = document.querySelector('#'+tableId+' tbody');
+  if(tbody){ tbody.innerHTML=''; if(!arr || arr.length===0){ tbody.innerHTML = '<tr><td colspan="3" style="color:#52787f">Sin datos</td></tr>'; } else { arr.forEach(it=>{ const tr=document.createElement('tr'); const pct = total>0? ((it.v/total)*100).toFixed(1)+'%':'0.0%'; tr.innerHTML = `<td>${it.k}</td><td>${it.v}</td><td>${pct}</td>`; tbody.appendChild(tr); }); } }
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if(ctx._chart) try{ ctx._chart.destroy(); }catch(e){}
+  if(!arr || arr.length===0) return;
+  const labels = arr.map(x=>x.k);
+  const values = arr.map(x=>x.v);
+  const pluginLabels = {
+    id:'labels',
+    afterDatasetsDraw(chart){
+      const {ctx, chartArea:{bottom}} = chart;
+      ctx.save();
+      ctx.font = '11px Inter, Poppins';
+      ctx.textAlign = 'center';
+      chart.data.datasets.forEach((ds,dsIdx)=>{
+        const meta = chart.getDatasetMeta(dsIdx);
+        meta.data.forEach((bar, idx)=>{
+          const v = ds.data[idx];
+          const pct = total>0? ((v/total)*100).toFixed(1)+'%' : '0.0%';
+          const x = bar.x;
+          const yAbove = bar.y - 8;
+          const barHeight = bottom - bar.y;
+          if(barHeight < 28){ ctx.fillStyle = '#fff'; ctx.fillText(v + ' (' + pct + ')', x, bar.y + 14); }
+          else { ctx.fillStyle = '#042233'; ctx.fillText(v + ' (' + pct + ')', x, yAbove); }
+        });
+      });
+      ctx.restore();
+    }
+  };
+  try{
+    ctx._chart = new Chart(ctx, {
+      type:'bar',
+      data:{ labels, datasets:[{ data: values, backgroundColor: 'rgba(0,59,92,0.96)', borderRadius:8, barPercentage:0.45, categoryPercentage:0.6 }]},
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{ label(ctx){ const v = ctx.parsed.y; return `${v} — ${ total>0? ((v/total)*100).toFixed(1)+'%':'0.0%' }`; }}}}, scales:{ x:{ ticks:{ maxRotation:40, autoSkip:true, maxTicksLimit:8 } }, y:{ beginAtZero:true } } },
+      plugins: [pluginLabels]
+    });
+  }catch(e){ console.error(e); }
+}
+
+/* compute & render: filtros usan dayFromValueStrict para comparar */
+function computeAndRender(){
+  if(!rawRows || rawRows.length===0) return;
+  const stats = { total:0, catCounts:{}, cat2Counts:{}, combos:{}, requiresYes:0, requiresNo:0, receivedYes:0, commentsYes:[], commentsNo:[], agents:{} };
+
+  const periodoSel = filterPeriodo.value;
+  const diaSel = filterDia.value; // number as string
+  const semanaSel = filterSemana.value;
+  const coordSel = filterCoordinador.value;
+  const agenteSel = filterAgente.value;
+
+  const filtered = rawRows.filter((r, idx) => {
+    function getField(field, fallbackIdx){
+      if(mapped[field] && r[mapped[field]] !== undefined) return r[mapped[field]];
+      const firstRow = rawMatrix[0] || [];
+      const headerLikely = firstRow.some(c => typeof c === 'string' && String(c).trim() !== '');
+      const matrixIdx = headerLikely ? idx + 1 : idx;
+      const row = rawMatrix[matrixIdx] || [];
+      return row[fallbackIdx] !== undefined ? row[fallbackIdx] : '';
+    }
+
+    const periodoVal = getField('periodo', mapped.fallback.periodoIdx);
+    if(periodoSel && String(periodoVal).trim() !== periodoSel) return false;
+
+    // Day strict
+    const rawDia = (mapped.dia && r[mapped.dia] !== undefined) ? r[mapped.dia] : getField('dia', mapped.fallback.diaIdx);
+    const dayVal = dayFromValueStrict(rawDia);
+    if(diaSel && String(dayVal) !== String(diaSel)) return false;
+
+    // semana
+    let semanaVal = (mapped.semana && r[mapped.semana] !== undefined) ? sanitize(r[mapped.semana]) : getField('semana', mapped.fallback.semanaIdx);
+    semanaVal = sanitize(semanaVal);
+    if(!semanaVal){
+      const rawDate = (mapped.dia && r[mapped.dia] !== undefined) ? r[mapped.dia] : getField('dia', mapped.fallback.diaIdx);
+      const parsed = parseDateLike(rawDate);
+      if(parsed && /^\d{4}-\d{2}-\d{2}$/.test(parsed)) semanaVal = weekOfYearISO(parsed);
+    }
+    if(semanaSel && String(semanaVal) !== String(semanaSel)) return false;
+
+    const coordVal = getField('coordinador', 0);
+    if(coordSel && String(coordVal).trim() !== coordSel) return false;
+    const agentVal = getField('agente', 0);
+    if(agenteSel && String(agentVal).trim() !== agenteSel) return false;
+
+    return true;
+  });
+
+  filtered.forEach((r, idx) => {
+    function getField(field, fallbackIdx){
+      if(mapped[field] && r[mapped[field]] !== undefined) return sanitize(r[mapped[field]]);
+      const firstRow = rawMatrix[0] || [];
+      const headerLikely = firstRow.some(c => typeof c === 'string' && String(c).trim() !== '');
+      const matrixIdx = headerLikely ? idx + 1 : idx;
+      const row = rawMatrix[matrixIdx] || [];
+      return row[fallbackIdx] !== undefined ? row[fallbackIdx] : '';
+    }
+
+    const cat = sanitize( getField('cat1', 0) ) || 'SIN CATEGORIA';
+    const cat2 = sanitize( getField('cat2', 0) ) || '';
+    const mot = sanitize( getField('mot1', 0) );
+    const causa = sanitize( getField('causa1', 0) );
+    const requires = (mapped.requires && r[mapped.requires] !== undefined) ? sanitize(r[mapped.requires]).toLowerCase() : String(getField('requires', 0)).toLowerCase();
+    const comment = (mapped.comment && r[mapped.comment] !== undefined) ? sanitize(r[mapped.comment]) : sanitize(getField('comment', 0));
+    const received = (mapped.received && r[mapped.received] !== undefined) ? sanitize(r[mapped.received]).toLowerCase() : String(getField('received', 0)).toLowerCase();
+    const agent = sanitize( getField('agente', 0) ) || 'SIN AGENTE';
+
+    stats.total = (stats.total||0) + 1;
+    stats.catCounts[cat] = (stats.catCounts[cat]||0) + 1;
+    if(cat2) stats.cat2Counts[cat2] = (stats.cat2Counts[cat2]||0) + 1;
+    if(mot || causa){
+      const key = [cat, mot||'-', causa||'-'].join(' | ');
+      stats.combos[key] = (stats.combos[key]||0) + 1;
+    }
+
+    if(/^s/i.test(requires) || /^y/i.test(requires) || requires === '1'){
+      stats.requiresYes++;
+      const analysis = analyzeAgent(comment);
+      if(analysis) stats.commentsYes.push(analysis);
+      stats.agents[agent] = stats.agents[agent] || {requires:0, received:0, examplesYes:[], examplesNo:[]};
+      stats.agents[agent].requires++;
+      if(analysis) stats.agents[agent].examplesYes.push(analysis);
+    } else {
+      stats.requiresNo++;
+      const analysis = analyzeExternal(comment);
+      if(analysis) stats.commentsNo.push(analysis);
+      stats.agents[agent] = stats.agents[agent] || {requires:0, received:0, examplesYes:[], examplesNo:[]};
+      if(analysis) stats.agents[agent].examplesNo.push(analysis);
+    }
+
+    if(/^s/i.test(received) || /^y/i.test(received) || received === '1'){
+      stats.receivedYes++;
+      stats.agents[agent] = stats.agents[agent] || {requires:0, received:0};
+      stats.agents[agent].received = (stats.agents[agent].received||0) + 1;
+    }
+  });
+
+  el('totalCount').innerText = stats.total || 0;
+  el('requiresYes').innerText = stats.requiresYes || 0;
+  el('requiresNo').innerText = stats.requiresNo || 0;
+  el('receivedYes').innerText = stats.receivedYes || 0;
+  el('percentClosed').innerText = (stats.requiresYes? Math.round((stats.receivedYes/stats.requiresYes)*100): 0) + '%';
+
+  const arrCat = Object.keys(stats.catCounts).map(k=>({k,v:stats.catCounts[k]})).sort((a,b)=>b.v-a.v);
+  const arrCat2 = Object.keys(stats.cat2Counts).map(k=>({k,v:stats.cat2Counts[k]})).sort((a,b)=>b.v-a.v);
+  renderPareto('chartCat', arrCat, stats.total, 'tableCat');
+  renderPareto('chartCat2', arrCat2, stats.total, 'tableCat2');
+
+  const combosBody = el('tableCombos') && el('tableCombos').querySelector('tbody');
+  if(combosBody){ combosBody.innerHTML = ''; Object.keys(stats.combos||{}).map(k=>({k,v:stats.combos[k]})).sort((a,b)=>b.v-a.v).slice(0,80).forEach(it=>{ const tr=document.createElement('tr'); const pct = stats.total? ((it.v/stats.total)*100).toFixed(1)+'%':'0.0%'; tr.innerHTML = `<td>${it.k}</td><td>${it.v}</td><td>${pct}</td>`; combosBody.appendChild(tr); }); }
+
+  const bulletsYes = summarizeBullets(stats.commentsYes);
+  const bulletsNo  = summarizeBullets(stats.commentsNo);
+  const exY = el('examplesYes'); exY.innerHTML=''; bulletsYes.forEach(b=>{ const d=document.createElement('div'); d.className='example'; d.innerText = '• ' + b; exY.appendChild(d); }); if(bulletsYes.length===0) exY.innerHTML='—';
+  const exN = el('examplesNo'); exN.innerHTML=''; bulletsNo.forEach(b=>{ const d=document.createElement('div'); d.className='example'; d.innerText = '• ' + b; exN.appendChild(d); }); if(bulletsNo.length===0) exN.innerHTML='—';
+  const sumYes = el('summaryYes'); sumYes.innerHTML=''; bulletsYes.forEach(b=>{ const d=document.createElement('div'); d.className='example'; d.innerText = '• ' + b; sumYes.appendChild(d); }); if(bulletsYes.length===0) sumYes.innerHTML='—';
+  const sumNo = el('summaryNo'); sumNo.innerHTML=''; bulletsNo.forEach(b=>{ const d=document.createElement('div'); d.className='example'; d.innerText = '• ' + b; sumNo.appendChild(d); }); if(bulletsNo.length===0) sumNo.innerHTML='—';
+
+  const agentsNeed = Object.keys(stats.agents).map(n=>({name:n,requires:stats.agents[n].requires||0,received:stats.agents[n].received||0})).filter(a=>a.requires>0).sort((a,b)=>b.requires-a.requires);
+  const box = el('agentsNeed'); box.innerHTML=''; if(agentsNeed.length===0) box.innerHTML='<div class="example">No hay agentes con retro pendiente</div>';
+  agentsNeed.forEach(a=>{ const d=document.createElement('div'); d.className='example'; d.innerHTML = `<strong>${a.name}</strong> — Pendientes: ${a.requires} — Recibido: ${a.received}`; box.appendChild(d); });
+
+  window._ctl_stats = {stats, arrCat, arrCat2};
+}
+
+/* eventos: lectura y populate */
+btnProcess.addEventListener('click', async ()=>{
+  const f = fileInput.files[0];
+  if(!f){ el('ctlErr').style.display='block'; el('ctlErr').innerText='Selecciona un archivo .xlsx'; return; }
+  el('ctlErr').style.display='none'; el('ctlErr').innerText='';
+  try{
+    const data = await (async () => {
+      return new Promise((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = e => {
+          try{
+            const u8 = new Uint8Array(e.target.result);
+            const wb = XLSX.read(u8, {type:'array'});
+            const sheetName = wb.SheetNames[0];
+            const ws = wb.Sheets[sheetName];
+            const objs = XLSX.utils.sheet_to_json(ws, {defval: ''});
+            const mat = XLSX.utils.sheet_to_json(ws, {header:1, defval: ''});
+            resolve({rows:objs, matrix:mat});
+          }catch(err){ reject(err); }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(f);
+      });
+    })();
+    rawRows = data.rows || [];
+    rawMatrix = data.matrix || [];
+    mapped = mapColumns(rawRows, rawMatrix);
+    console.log('mapped result:', mapped);
+    populateFilters(rawRows, rawMatrix, mapped);
+    computeAndRender();
+  }catch(err){
+    console.error(err);
+    el('ctlErr').style.display='block'; el('ctlErr').innerText = 'Error leyendo archivo: ' + (err && err.message ? err.message : String(err));
+  }
+});
+
+btnReset.addEventListener('click', ()=>{ filterPeriodo.value=''; filterDia.value=''; filterSemana.value=''; filterCoordinador.value=''; filterAgente.value=''; computeAndRender(); });
+
+</script>
+</body>
+</html>
